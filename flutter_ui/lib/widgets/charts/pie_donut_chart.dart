@@ -21,6 +21,76 @@ class PieDonutChartItem {
   });
 }
 
+
+const int _maxInlineLabelLength = 28;
+const String _customProviderPrefix = 'custom_provider:';
+
+class _CompactLabelParts {
+  final String base;
+  final String? qualifier;
+
+  const _CompactLabelParts(this.base, [this.qualifier]);
+}
+
+_CompactLabelParts _parseLabel(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty || trimmed.length <= _maxInlineLabelLength) {
+    return _CompactLabelParts(trimmed.isEmpty ? raw : trimmed);
+  }
+
+  var value = trimmed;
+  if (value.toLowerCase().startsWith(_customProviderPrefix)) {
+    value = value.substring(_customProviderPrefix.length);
+  }
+
+  // Provider-qualified ids end in the human-readable model name:
+  // provider/model or provider/route~...~model.
+  final slash = value.lastIndexOf('/');
+  final tail = slash >= 0 ? value.substring(slash + 1) : value;
+  String? qualifier;
+  var model = tail;
+  if (tail.contains('~')) {
+    final parts = tail
+        .split('~')
+        .map((p) => p.trim())
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.length >= 2) {
+      qualifier = parts.first;
+      model = parts.last;
+    }
+  }
+  if (model.isEmpty) model = trimmed;
+  return _CompactLabelParts(model, qualifier);
+}
+
+/// Shortens verbose provider-qualified model ids for chip legends, keeping
+/// the trailing model name. Names that collide after shortening are
+/// disambiguated with their leading route/provider segment.
+List<String> buildCompactChartLabels(List<String> rawLabels) {
+  final parts = rawLabels.map(_parseLabel).toList();
+  final baseCounts = <String, int>{};
+  for (final p in parts) {
+    baseCounts[p.base] = (baseCounts[p.base] ?? 0) + 1;
+  }
+  final labels = <String>[];
+  final seen = <String>{};
+  for (var i = 0; i < parts.length; i++) {
+    final p = parts[i];
+    var label = p.base;
+    if ((baseCounts[p.base] ?? 0) > 1 && p.qualifier != null) {
+      label = '${p.base} (${p.qualifier})';
+    }
+    if (!seen.add(label)) {
+      // Still ambiguous: fall back to the full raw id.
+      label = rawLabels[i];
+      seen.add(label);
+    }
+    labels.add(label);
+  }
+  return labels;
+}
+
 class PieDonutChart extends StatefulWidget {
   final String title;
   final List<PieDonutChartItem> items;
@@ -105,6 +175,11 @@ class _PieDonutChartState extends State<PieDonutChart> {
     // Sort descending by value: main contributors always appear first!
     validItems.sort((a, b) => b.value.compareTo(a.value));
 
+    // Compact verbose provider-qualified model ids for display.
+    final displayLabels = buildCompactChartLabels(
+      validItems.map((item) => item.label).toList(),
+    );
+
     if (validItems.isEmpty || total <= 0) {
       return Card(
         child: Container(
@@ -136,6 +211,8 @@ class _PieDonutChartState extends State<PieDonutChart> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final isBounded = constraints.maxHeight.isFinite;
+            final maxLabelWidth =
+                (constraints.maxWidth - 64).clamp(80.0, 340.0).toDouble();
 
             // Scrollable legend container: completely eliminates bottom-edge truncation
             final legendWidget = Scrollbar(
@@ -160,24 +237,34 @@ class _PieDonutChartState extends State<PieDonutChart> {
                         onExit: (_) {
                           if (_touchedIndex == i) setState(() => _touchedIndex = -1);
                         },
-                        child: FilterChip(
-                          avatar: CircleAvatar(
-                            backgroundColor: color,
-                            radius: 6,
-                          ),
-                          label: Text(
-                            '${item.label} ($percent%)',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                        child: Tooltip(
+                          message: item.label,
+                          waitDuration: const Duration(milliseconds: 400),
+                          child: FilterChip(
+                            avatar: CircleAvatar(
+                              backgroundColor: color,
+                              radius: 6,
                             ),
+                            label: ConstrainedBox(
+                              constraints: BoxConstraints(maxWidth: maxLabelWidth),
+                              child: Text(
+                                '${displayLabels[i]} ($percent%)',
+                                maxLines: 1,
+                                softWrap: false,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                                ),
+                              ),
+                            ),
+                            selected: isSelected,
+                            onSelected: (_) {
+                              setState(() {
+                                _touchedIndex = isSelected ? -1 : i;
+                              });
+                            },
+                            visualDensity: VisualDensity.compact,
                           ),
-                          selected: isSelected,
-                          onSelected: (_) {
-                            setState(() {
-                              _touchedIndex = isSelected ? -1 : i;
-                            });
-                          },
-                          visualDensity: VisualDensity.compact,
                         ),
                       );
                     }),
@@ -207,7 +294,7 @@ class _PieDonutChartState extends State<PieDonutChart> {
                           const SizedBox(height: 4),
                           Text(
                             hasHover
-                                ? '已选: ${hoveredItem!.label} (${_formatValue(hoveredItem.value)} · ${(hoveredItem.value / total * 100).toStringAsFixed(1)}%)'
+                                ? '已选: ${displayLabels[_touchedIndex]} (${_formatValue(hoveredItem!.value)} · ${(hoveredItem.value / total * 100).toStringAsFixed(1)}%)'
                                 : '总计: ${_formatValue(total)} ${widget.centerUnit} · 共 ${validItems.length} 个$unitLabel',
                             style: TextStyle(
                               fontSize: 12,
