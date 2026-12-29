@@ -177,6 +177,15 @@ jobs:
           set -euo pipefail
           cargo build --release --workspace
 
+      # The Windows runner image no longer ships unzip, which the Flutter
+      # action calls to extract the SDK archive. Install it before setup.
+      - name: Ensure unzip for Flutter action
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip -y --no-progress
+          }
+
       - name: Set up Flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
@@ -259,6 +268,15 @@ jobs:
 
       - name: Restore cargo cache
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+
+      # The Windows runner image no longer ships unzip, which the Flutter
+      # action calls to extract the SDK archive. Install it before setup.
+      - name: Ensure unzip for Flutter action
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip -y --no-progress
+          }
 
       - name: Set up Flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2

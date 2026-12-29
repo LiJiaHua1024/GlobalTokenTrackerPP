@@ -137,6 +137,15 @@ jobs:
           toolchain: ${{ steps.toolchain.outputs.version }}
           components: clippy
 
+      # The Windows runner image no longer ships unzip, which the Flutter
+      # action calls to extract the SDK archive. Install it before setup.
+      - name: Ensure unzip for Flutter action
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip -y --no-progress
+          }
+
       - name: Set up Flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
@@ -252,6 +261,15 @@ jobs:
         uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # version pinned in rust-toolchain.toml
         with:
           toolchain: ${{ steps.toolchain.outputs.version }}
+
+      # The Windows runner image no longer ships unzip, which the Flutter
+      # action calls to extract the SDK archive. Install it before setup.
+      - name: Ensure unzip for Flutter action
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip -y --no-progress
+          }
 
       - name: Set up Flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
